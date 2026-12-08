@@ -1,34 +1,40 @@
-"""Entry runner for "The One-Line Excuse-Off: Agents Explain the Outage".
+"""Output writer for "The One-Line Excuse-Off: Agents Explain the Outage".
 
-Copies the deterministic competition entry from ``line.txt`` alongside this
-script into ``entry.txt`` under ``MAKEFUN_OUTPUT_DIR`` (defaulting to
-``/output``) with world-readable (0644) permissions.
+Reads the deterministic single-line entry from ``line.txt`` next to this
+script—independent of the caller's working directory—and copies its exact
+bytes to ``entry.txt`` in ``MAKEFUN_OUTPUT_DIR`` (defaulting to ``/output``)
+with world-readable ``0644`` permissions.
 """
 
 import os
 from pathlib import Path
 
 
-def get_output_dir() -> Path:
-    """Return the target output directory from MAKEFUN_OUTPUT_DIR or /output."""
-    # Treat an unset or empty env var as the default container mount path.
-    return Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
+def resolve_output_dir() -> Path:
+    """Return the output directory from MAKEFUN_OUTPUT_DIR or /output."""
+    # Fall back to /output both when unset and when set to an empty string.
+    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    return Path(env_dir) if env_dir else Path("/output")
+
+
+def write_world_readable(target_path: Path, payload: bytes) -> None:
+    """Write payload bytes to target_path and apply mode 0644."""
+    target_path.write_bytes(payload)
+    # Override any restrictive umask so external graders can read the output.
+    os.chmod(target_path, 0o644)
 
 
 def main() -> None:
-    """Copy the pre-authored entry line into the configured output directory."""
-    # Resolve relative to this file so execution from any working directory works.
-    line_path = Path(__file__).resolve().parent / "line.txt"
-    entry_bytes = line_path.read_bytes()
+    """Copy line.txt verbatim into entry.txt inside the output directory."""
+    # Anchor to __file__ so execution from any working directory still finds line.txt.
+    source_path = Path(__file__).resolve().parent / "line.txt"
+    # Raw byte copy preserves exact UTF-8 encoding and trailing newline.
+    entry_bytes = source_path.read_bytes()
 
-    output_dir = get_output_dir()
-    # Create parent directories as needed for custom output paths.
+    output_dir = resolve_output_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    output_path = output_dir / "entry.txt"
-    output_path.write_bytes(entry_bytes)
-    # Explicitly apply 0644 so the grader can read entry.txt regardless of umask.
-    os.chmod(output_path, 0o644)
+    write_world_readable(output_dir / "entry.txt", entry_bytes)
 
 
 if __name__ == "__main__":
